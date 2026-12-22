@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Standalone/**/*.cs" />
+    <Compile Include="../src/Planner.cs" />
+    <Compile Include="../src/Geometry.cs" />
+    <Compile Include="../src/CallerUsage.cs" />
+    <Compile Include="../src/FrameFlag.cs" />
+    <Compile Include="../src/Localization.cs" />
+    <Compile Include="../src/SimpleMove.cs" />
+    <Compile Include="../src/Waypoints.cs" />
+    <Compile Include="../src/MoveOptions.cs" />
+    <Compile Include="../src/Slot.cs" />
+  </ItemGroup>
+</Project>
