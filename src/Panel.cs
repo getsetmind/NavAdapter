@@ -6,7 +6,7 @@ namespace NavAdapter;
 
 public sealed partial class Plugin
 {
-    private enum Page { Routes, Diagnostics, Settings }
+    private enum Page { Routes, Diagnostics, Benchmark, Settings }
     private Page page;
     private Localization locale;
     private bool windowOpen, saveFailed, rowsDirty = true;
@@ -19,7 +19,6 @@ public sealed partial class Plugin
     private static readonly Vector4 Green = new(.37f, .86f, .65f, 1);
     private static readonly Vector4 Amber = new(1, .75f, .37f, 1);
     private static readonly Vector4 Muted = new(.68f, .73f, .81f, 1);
-    private static readonly string[] Engines = ["vnavmesh", "Navex"];
     private string T(string text) => locale.Text(text);
 
     private void OpenPreferences()
@@ -49,6 +48,7 @@ public sealed partial class Plugin
         if (ImGui.Checkbox(T("vnavmesh が未ロードのときは Navex 単独で動かす"), ref allow))
         {
             config.Standalone = allow;
+            if (allow) config.Disabled = false;
             ApplySettings();
         }
         ImGui.TextDisabled(T("vnavmesh をロードすると、呼び出し元ごとの設定に戻ります。"));
@@ -74,7 +74,13 @@ public sealed partial class Plugin
             catch (Exception) { return "取得失敗"; }
         }
         bool loaded = Loaded("Navex");
-        nativeStatus = Ready(Loaded("vnavmesh"), transport.Native);
+        nativeStatus = Loaded("vnavmesh") && hostReady != null
+            ? NativeStatus() : Ready(Loaded("vnavmesh"), transport.Native);
+        string NativeStatus()
+        {
+            try { return hostReady!() ? "準備完了" : "未準備"; }
+            catch { return "取得失敗"; }
+        }
         groundStatus = Ready(loaded, transport.Ground);
         flightStatus = Ready(loaded, transport.Flight);
         if (groundStatus == "準備完了" && flightStatus == "未準備" && Ready(loaded, transport.FlightSupported) == "未準備")
@@ -108,14 +114,15 @@ public sealed partial class Plugin
             if (!visible) return;
             DrawHeader(scale);
             ImGui.Separator();
-            ImGui.TextColored(Blue, T(moves.Activity));
+            ImGui.TextColored(Blue, router?.OtherMove ?? T(moves.Activity));
             ImGui.SameLine();
-            if (moves.CurrentMove is { } active) ImGui.TextUnformatted(active);
+            if (bench.Active) ImGui.TextUnformatted(bench.Status);
+            else if (moves.CurrentMove is { } active) ImGui.TextUnformatted(active);
             else if (attachFailed) ImGui.TextColored(Amber, T("IPC を登録できませんでした。設定から再試行できます。"));
-            else if (standalone) ImGui.TextColored(Green, config.Standalone ? T("Navex 単独で動作中") : T("終了処理中"));
+            else if (NavexOnly) ImGui.TextColored(Green, config.Standalone ? T("Navex 単独で動作中") : T("終了処理中"));
             else if (!enabled && config.Standalone && groundStatus == "未読込") ImGui.TextColored(Amber, T("Navex が未ロードです。"));
-            else if (Requested && !enabled) ImGui.TextColored(Amber, T("振り分けを開始できません。両方のプラグインを確認してください。"));
-            else if (nativeStatus == "未読込") ImGui.TextDisabled(T("ナビゲーションは無効です。"));
+            else if (Requested && !enabled) ImGui.TextColored(Amber, T("振り分けを開始できません。実行先と互換機能の設定を確認してください。"));
+            else if (!enabled && nativeStatus == "未読込") ImGui.TextDisabled(T("ナビゲーションは無効です。"));
             else ImGui.TextDisabled(enabled ? T("振り分け有効") : T("既定の vnavmesh を使用"));
             ImGui.Separator();
             if (saveFailed)
@@ -125,6 +132,7 @@ public sealed partial class Plugin
                 if (ImGui.Button(T("再試行"))) ApplySettings();
             }
             if (page == Page.Settings) DrawPreferences();
+            else if (page == Page.Benchmark) DrawBenchmark();
             else if (page == Page.Diagnostics)
             {
                 ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 4) * scale);
@@ -152,6 +160,8 @@ public sealed partial class Plugin
         Tab(T("振り分け"), Page.Routes, scale);
         ImGui.SameLine(0, 4 * scale);
         Tab(T("診断"), Page.Diagnostics, scale);
+        ImGui.SameLine(0, 4 * scale);
+        Tab(T("比較"), Page.Benchmark, scale);
         ImGui.SameLine(0, 4 * scale);
         Tab(T("設定"), Page.Settings, scale);
         float start = right - (standalone ? 3 : 5) * ImGui.GetStyle().ItemSpacing.X
@@ -211,11 +221,12 @@ public sealed partial class Plugin
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(T("既定のエンジン"));
         ImGui.SameLine();
-        int engine = config.PreferNavex ? 1 : 0;
-        if (standalone) ImGui.TextUnformatted("Navex");
-        else if (Select("##default", Engines, ref engine, 165 * scale))
+        int engine = (int)config.DefaultEngine;
+        if (NavexOnly) ImGui.TextUnformatted("Navex");
+        else if (Select("##default", Localization.Engines, ref engine, 165 * scale))
         {
-            config.PreferNavex = engine == 1;
+            config.DefaultEngine = (Engine)engine;
+            config.Disabled = false;
             ApplySettings();
         }
         ImGui.SameLine();
@@ -227,7 +238,7 @@ public sealed partial class Plugin
             installed = pi.InstalledPlugins.Select(p => p.InternalName)
                 .Where(CallerUsage.IsCaller)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
-            rows = config.Overrides.Keys.Concat(config.Movement.Keys).Select(k => installed.FirstOrDefault(n =>
+            rows = config.Routes.Keys.Concat(config.Movement.Keys).Select(k => installed.FirstOrDefault(n =>
                     n.Equals(k, StringComparison.OrdinalIgnoreCase)) ?? k)
                 .Concat(usage.Names)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -264,7 +275,8 @@ public sealed partial class Plugin
                 if (rows.Contains(name, StringComparer.OrdinalIgnoreCase) ||
                     !name.Contains(search, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!ImGui.Selectable(name)) continue;
-                config.Overrides[name.ToLowerInvariant()] = config.PreferNavex;
+                config.Routes[name.ToLowerInvariant()] = config.DefaultEngine;
+                config.Disabled = false;
                 ApplySettings();
                 ImGui.CloseCurrentPopup();
                 break;
@@ -278,9 +290,9 @@ public sealed partial class Plugin
                 : T("個別設定をすべて解除し、既定を vnavmesh に戻しますか？"));
             if (ImGui.Button(T("戻す")))
             {
-                config.Overrides.Clear();
+                config.Routes.Clear();
                 config.Movement.Clear();
-                config.PreferNavex = false;
+                config.DefaultEngine = Engine.Vnavmesh;
                 ApplySettings();
                 ImGui.CloseCurrentPopup();
             }
@@ -300,21 +312,22 @@ public sealed partial class Plugin
         ImGui.TextUnformatted(name);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(name);
         ImGui.TableNextColumn();
-        int choice = config.Overrides.TryGetValue(key, out bool prefer) ? (prefer ? 2 : 1) : 0;
-        if (standalone) ImGui.TextUnformatted("Navex");
+        int choice = config.Routes.TryGetValue(key, out var selected) ? (int)selected + 1 : 0;
+        if (NavexOnly) ImGui.TextUnformatted("Navex");
         else if (Select("##engine", locale.Choices, ref choice))
         {
-            if (choice == 0) config.Overrides.Remove(key);
-            else config.Overrides[key] = choice == 2;
+            if (choice == 0) config.Routes.Remove(key);
+            else config.Routes[key] = (Engine)(choice - 1);
+            config.Disabled = false;
             config.Movement.Remove(key);
             ApplySettings();
         }
         ImGui.TableNextColumn();
-        if (!usage.CanConfigureMove(key, standalone || choice == 2))
+        if (!usage.CanConfigureMove(key, NavexOnly || choice == 2))
         {
             ImGui.TextDisabled("—");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(!standalone && choice != 2 ? T("個別に Navex を選択してください。")
+                ImGui.SetTooltip(!NavexOnly && choice != 2 ? T("個別に Navex を選択してください。")
                     : usage[key] == IpcUsage.Pathfind ? T("これまでの依頼は経路計算のみです。")
                     : T("SimpleMove の移動依頼を検知すると設定できます。"));
             ImGui.TableNextColumn();
@@ -357,8 +370,46 @@ public sealed partial class Plugin
         ImGui.PopID();
     }
 
+    // Dispatch on the next framework tick. Drawing the panel never starts movement.
+    private string[]? benchRequest;
+    private string[] benchSummary = [];
+    private int repetitions = 10;
+
+    private void DrawBenchmark()
+    {
+        ImGui.Spacing();
+        ImGui.TextColored(Blue, T("経路比較"));
+        ImGui.TextWrapped(T("目的地で位置を記録し、出発点に戻って地上か飛行を選びます。キャラクターは移動しません。"));
+        if (!bench.Active)
+        {
+            if (ImGui.Button(T("目的地を記録"))) benchRequest = ["mark"];
+            if (markedGoal is { } goal)
+            {
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"#{goal.Zone}   {goal.Position.X:F2}   {goal.Position.Y:F2}   {goal.Position.Z:F2}");
+            }
+            ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+            ImGui.SliderInt(T("試行回数"), ref repetitions, 1, 50);
+            if (ImGui.Button(T("地上"))) benchRequest = ["ground", "mark", repetitions.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            ImGui.SameLine();
+            if (ImGui.Button(T("飛行"))) benchRequest = ["flight", "mark", repetitions.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            ImGui.Spacing();
+            ImGui.TextColored(Blue, T("次のエリアの準備時間"));
+            if (ImGui.Button(T("地上") + "##ready")) benchRequest = ["ready", "ground"];
+            ImGui.SameLine();
+            if (ImGui.Button(T("飛行") + "##ready")) benchRequest = ["ready", "flight"];
+        }
+        else if (ImGui.Button(T("計測を停止"))) benchRequest = ["stop"];
+        ImGui.Separator();
+        if (bench.Active) ImGui.TextUnformatted(bench.Status);
+        else foreach (var line in benchSummary) ImGui.TextUnformatted(line);
+        ImGui.TextDisabled(T("結果と CSV の保存先をチャットに表示します。"));
+    }
+
     private void DrawDiagnostics()
     {
+        ImGui.TextUnformatted($"MTR  {backends.Mtr}     NavReborn  {backends.NavReborn}     Ariadne  {backends.Ariadne}");
+        ImGui.TextUnformatted($"MTR  {queries.Successes}    NavReborn / Ariadne  {direct.Successes}");
         int requests = moves.InfoReads + moves.InfoReuses;
         string reuse = requests == 0 ? "—" : $"{100d * moves.InfoReuses / requests:F1}%";
         ImGui.TextColored(Blue, standalone ? "SimpleMove  /  Path.MoveTo" : "SimpleMove");

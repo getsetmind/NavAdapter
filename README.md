@@ -2,11 +2,17 @@
 
 [English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Use Navex with plugins that call vnavmesh.
+Route paths and SimpleMove requests from vnavmesh clients to vnavmesh, Navex, MappingTheRealm (MTR), NavReborn or Ariadne.
+
+## Compare engines
+
+Open `/navadapter bench ui`, mark the goal and return to the starting point. Choose ground or flight to compare paths without moving. All engines get the same coordinates and no fallback. Results and the CSV location appear in chat. Only an explicit command such as `/navadapter bench move navreborn` starts a movement trial. See the [benchmark guide](docs/benchmark.md).
+
+Use `/navadapter navreborn` for the default engine or `/navadapter set DalamudMCP ariadne` for one caller. To run MTR and Navex without vnavmesh, enable MTR's compatibility mode with `/mtr vnavipc on`. Only one plugin should supply vnavmesh compatibility at a time.
 
 [Releases](https://github.com/getsetmind/NavAdapter/releases) · [IPC coverage](docs/compatibility.md) · [MIT](LICENSE) · [getsetmind plugins](https://github.com/getsetmind/DalamudPlugins)
 
-## Install
+## Install for Navex standalone mode
 
 ```text
 https://repo.adrift.jp/public/pluginmaster.json

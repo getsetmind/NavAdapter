@@ -2,7 +2,12 @@ using System.Reflection;
 
 namespace NavAdapter;
 
-// Reflection is used only when attaching and detaching, never on a request.
+internal interface ISlot : IDisposable
+{
+    bool Active { get; }
+    void Detach(bool restore);
+}
+
 internal sealed class ChannelMember<T>(object provider) where T : Delegate
 {
     private readonly object channel = FindChannel(provider);
@@ -20,6 +25,7 @@ internal sealed class ChannelMember<T>(object provider) where T : Delegate
         throw new NotSupportedException("Missing Dalamud IPC Channel");
     }
 
+    public bool OtherOccupied => channel.GetType().GetProperty(Member == "Action" ? "Func" : "Action")?.GetValue(channel) != null;
     public object? Read() => (function ??= channel.GetType().GetProperty(Member)
         ?? throw new NotSupportedException($"Missing Dalamud IPC {Member}")).GetValue(channel);
 }
@@ -27,10 +33,13 @@ internal sealed class ChannelMember<T>(object provider) where T : Delegate
 // Only publish into an empty channel. A later provider (e.g. a returning vnavmesh)
 // owns its replacement and must survive our cleanup, including partial startup.
 internal sealed class PublishedSlot<T>(object provider, Action<T> register, Action unregister,
-                                     T handler) : IDisposable where T : Delegate
+                                     T handler) : ISlot where T : Delegate
 {
     private readonly ChannelMember<T> member = new(provider);
     private bool registered;
+
+    public bool Active => registered && ReferenceEquals(member.Read(), handler);
+    public void Detach(bool restore) => Dispose();
 
     public void Publish()
     {
@@ -50,28 +59,42 @@ internal sealed class PublishedSlot<T>(object provider, Action<T> register, Acti
 }
 
 // The channel is shared with existing subscribers. Never re-invoke it from its own handler.
-internal sealed class Slot<T>(object provider, Action<T> register, Func<T,T> wrap,
-                              Func<T,bool> isOriginal) : IDisposable where T : Delegate
+internal sealed class Slot<T>(object provider, Action<T> register, Func<T, T> wrap,
+    Func<T, bool> isOriginal, Action? unregister = null, T? ifMissing = null) : ISlot where T : Delegate
 {
     private readonly ChannelMember<T> member = new(provider);
     private T? original, installed;
     public bool Active => installed != null && ReferenceEquals(member.Read(), installed);
+    internal static string? Owner(object provider) =>
+        (new ChannelMember<T>(provider).Read() as Delegate)?.Method.Module.Assembly.GetName().Name;
 
     public void Refresh()
     {
         if (Active) return;
         original = installed = null;
-        if (member.Read() is not T current || !isOriginal(current)) return;
-        var next = wrap(current);
+        var current = member.Read();
+        if (current == null)
+        {
+            if (ifMissing == null || unregister == null ||
+                member.OtherOccupied) return;
+        }
+        else if (current is not T handler || !isOriginal(handler)) return;
+        var next = wrap((T?)current ?? ifMissing!);
         if (!ReferenceEquals(member.Read(), current)) return;
-        original = current;
+        original = (T?)current;
         installed = next;
         register(next);
     }
 
-    public void Dispose()
+    public void Detach(bool restore)
     {
-        if (Active && original != null) register(original);
+        if (Active)
+        {
+            if (restore && original != null) register(original);
+            else unregister?.Invoke();
+        }
         original = installed = null;
     }
+
+    public void Dispose() => Detach(true);
 }

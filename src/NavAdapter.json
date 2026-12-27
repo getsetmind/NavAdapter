@@ -2,15 +2,18 @@
   "Name": "NavAdapter",
   "InternalName": "NavAdapter",
   "Author": "Garume",
-  "AssemblyVersion": "0.4.0.0",
+  "AssemblyVersion": "0.5.0.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
-  "Punchline": "Use Navex with plugins that call vnavmesh.",
-  "Description": "Route navigation requests between vnavmesh and Navex, or provide compatible navigation IPC using Navex alone. Configure with /navadapter settings.",
+  "Punchline": "Route and compare navigation requests from vnavmesh clients.",
+  "Description": "Select vnavmesh, Navex, MappingTheRealm, NavReborn or Ariadne per caller. Open /navadapter for routing and benchmarks. Navex standalone mode remains available in settings.",
   "RepoUrl": "https://github.com/getsetmind/NavAdapter",
   "Tags": [
     "navigation",
     "navex",
-    "vnavmesh"
+    "vnavmesh",
+    "mappingtherealm",
+    "navreborn",
+    "ariadne"
   ]
 }

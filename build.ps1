@@ -10,7 +10,7 @@ try {
     if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Release tag does not match version.' }
     dotnet build src -c Release -warnaserror
     if ($LASTEXITCODE) { throw 'Build failed.' }
-    foreach ($project in 'tests', 'tests/Standalone') {
+    foreach ($project in 'tests', 'tests/Standalone', 'tests/MultiEngine') {
         dotnet run --project $project -c Release
         if ($LASTEXITCODE) { throw "Failed $project" }
     }

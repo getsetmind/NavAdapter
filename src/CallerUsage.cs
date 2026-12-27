@@ -20,6 +20,9 @@ internal sealed class CallerUsage
         !string.IsNullOrWhiteSpace(name) &&
         !name.Equals("vnavmesh", StringComparison.OrdinalIgnoreCase) &&
         !name.Equals("Navex", StringComparison.OrdinalIgnoreCase) &&
+        !name.Equals("NavReborn", StringComparison.OrdinalIgnoreCase) &&
+        !name.Equals("MappingTheRealm", StringComparison.OrdinalIgnoreCase) &&
+        !name.Equals("Ariadne", StringComparison.OrdinalIgnoreCase) &&
         !name.Equals("NavAdapter", StringComparison.OrdinalIgnoreCase);
 
     public void Forget(string name) => seen.Remove(name);

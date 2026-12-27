@@ -16,7 +16,7 @@ Check(new Localization("zh").Text("診断") == "诊断", "Chinese navigation");
 foreach (var code in Localization.Codes)
 {
     var loc = new Localization(code);
-    Check(loc.Modes.Length == Enum.GetValues<Travel>().Length && loc.Choices.Length == 3
+    Check(loc.Modes.Length == Enum.GetValues<Travel>().Length && loc.Choices.Length == 6
         && loc.Text("Navex") == "Navex", $"stable choices in {code}");
     Check(Localization.Translations.Keys.All(k =>
         !string.IsNullOrWhiteSpace(loc.Text(k)) &&
@@ -248,6 +248,8 @@ if (Environment.GetEnvironmentVariable("DALAMUD_HOME") is string dir)
     invokeStop.Invoke(real,[Array.Empty<object>()]);
     Check(Read() == 5 && stops == 32, "Dalamud native provider returns without being removed");
 }
+RoutingTests.Run(Check);
+BenchmarkTests.Run(Check);
 Console.WriteLine($"{passed} passed");
 class FakeChannel { public Delegate? Func { get; set; } }
 class ProviderBase(object channel) { protected object Channel { get; } = channel; }

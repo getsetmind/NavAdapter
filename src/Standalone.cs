@@ -8,6 +8,13 @@ public sealed partial class Plugin
 {
     private const string Prefix = "vnavmesh.";
     private int queryGeneration;
+    private bool NavexOnly => standalone && !backends.NavReborn && !backends.Ariadne && !backends.Mtr;
+    private Engine StandaloneEngine(string? caller)
+    {
+        var selected = config.Select(caller);
+        return selected != Engine.Vnavmesh && backends.Loaded(selected) ? selected : Engine.Navex;
+    }
+
     private bool Serving => CanRoute && standalone;
     private bool Accepting => Serving && config.Standalone && inWorld.Get();
 
@@ -31,7 +38,7 @@ public sealed partial class Plugin
     private void RecordStandalone(string? name, IpcUsage request)
     {
         if (usage.Record(name, request)) rowsDirty = true;
-        last = $"{name ?? "?"} -> Navex";
+        last = $"{name ?? "?"} -> {(request == IpcUsage.Waypoints ? Engine.Navex : StandaloneEngine(name))}";
     }
 
     private Route FindStandalone(ICallGateProvider source, Request request, CancellationToken token = default)
@@ -45,17 +52,23 @@ public sealed partial class Plugin
             if (!Accepting || generation != Volatile.Read(ref queryGeneration))
                 return Task.FromCanceled<List<Vector3>>(new CancellationToken(true));
             RecordStandalone(caller, IpcUsage.Pathfind);
-            return planner.Start(request, token, null);
+            if (bench.Active && bench.Kind == BenchKind.Paths) bench.Cancel("external_query");
+            Route DefaultPath() => planner.Start(request, token, null);
+            var selected = StandaloneEngine(caller);
+            if (selected == Engine.Mtr) return queries.Start(request, token, DefaultPath);
+            return engines.TryGetValue(selected, out var engine)
+                ? direct.Start(engine, caller, request, token, DefaultPath) : DefaultPath();
         }
         return framework.IsInFrameworkUpdateThread ? Start() : framework.RunOnTick<List<Vector3>>(Start);
     }
 
     private bool StartStandalone(ICallGateProvider source, Vector3 destination, bool fly, float range)
     {
-        if (!Accepting) return false;
+        if (!Accepting || (bench.Active && bench.Kind == BenchKind.Move)) return false;
+        if (bench.Active && bench.Kind == BenchKind.Paths) bench.Cancel("external_move");
         string? caller = Caller(source);
         RecordStandalone(caller, IpcUsage.SimpleMove);
-        return moves.Start(caller, true, destination, fly, range, static () => false, null, Options(caller));
+        return router!.Start(backends, StandaloneEngine(caller), caller, destination, fly, range, config.Options(caller), null);
     }
 
     private void AttachStandalone()
@@ -77,36 +90,45 @@ public sealed partial class Plugin
         var close = pi.GetIpcProvider<Vector3,bool,float,bool>(Prefix + "SimpleMove.PathfindAndMoveCloseTo");
         Publish<Func<Vector3,bool,float,bool>>(close, close.RegisterFunc,
             (p,fly,r) => StartStandalone(close, p, fly, r));
-        bool Finding() => Serving && moves.Observe(true, static () => false);
+        bool Finding() => Serving && router!.Observe(true);
         Getter("SimpleMove.PathfindInProgress", Finding);
-        Getter("Path.IsRunning", () => Serving && moves.Observe(false, static () => false));
-        int InFlight() => Serving ? planner.Count + (Finding() ? 1 : 0) : 0;
+        Getter("Path.IsRunning", () => Serving && router!.Observe(false));
+        int InFlight() => Serving ? Pending + (Finding() ? 1 : 0) : 0;
         Getter("Nav.PathfindInProgress", () => InFlight() > 0);
         Getter("Nav.PathfindNumQueued", () => Math.Max(0, InFlight() - 1));
 
         var cancel = pi.GetIpcProvider<object>(Prefix + "Nav.PathfindCancelAll");
         Publish<Action>(cancel, cancel.RegisterAction, () =>
         {
-            if (!Serving) return;
+            if (!Serving || (bench.Active && bench.Kind == BenchKind.Move)) return;
             Interlocked.Increment(ref queryGeneration);
             planner.Reset(true);
-            moves.Stop(Caller(cancel), static () => { });
+            queries.Reset();
+            direct.Cancel(Caller(cancel));
+            router!.Stop(Caller(cancel), static () => { });
         });
         var stop = pi.GetIpcProvider<object>(Prefix + "Path.Stop");
         Publish<Action>(stop, stop.RegisterAction, () =>
         {
-            if (Serving) moves.Stop(Caller(stop), static () => { });
+            if (Serving && !(bench.Active && bench.Kind == BenchKind.Move)) router!.Stop(Caller(stop), static () => { });
         });
 
         AttachWaypoints();
         AttachGeometry();
-        bool Reload(bool cached) => Accepting && planner.Count == 0 && !moves.RetainHandlers &&
+        bool Reload(bool cached) => Accepting && !InUse &&
             transport.Current == 0 && transport.Reload(cached);
         Getter("Nav.Reload", () => Reload(true));
         Getter("Nav.Rebuild", () => Reload(false));
         Getter("Nav.BuildProgress", () => Serving ? transport.Progress() : -1f);
         // Publish readiness last. The native readiness subscriber would recurse here.
-        Getter("Nav.IsReady", () => Accepting && transport.ReadyForAll.Get());
+        var ready = pi.GetIpcProvider<bool>(Prefix + "Nav.IsReady");
+        Publish<Func<bool>>(ready, ready.RegisterFunc, () =>
+        {
+            if (!Accepting) return false;
+            var selected = StandaloneEngine(Caller(ready));
+            if (selected == Engine.Mtr) return mtr.Ready(null);
+            return engines.TryGetValue(selected, out var directEngine) ? directEngine.Ready(null) : transport.ReadyForAll.Get();
+        });
     }
 
     private void AttachWaypoints()
@@ -114,7 +136,9 @@ public sealed partial class Plugin
         var path = pi.GetIpcProvider<List<Vector3>,bool,object>(Prefix + "Path.MoveTo");
         Publish<Action<List<Vector3>,bool>>(path, path.RegisterAction, (points, fly) =>
         {
-            if (!Accepting) throw new InvalidOperationException("Path.MoveTo unavailable");
+            if (!Accepting || (bench.Active && bench.Kind == BenchKind.Move) || router!.OtherMove != null)
+                throw new InvalidOperationException("Path.MoveTo unavailable");
+            if (bench.Active && bench.Kind == BenchKind.Paths) bench.Cancel("external_move");
             string? caller = Caller(path);
             RecordStandalone(caller, IpcUsage.Waypoints);
             moves.Follow(caller, points, fly);

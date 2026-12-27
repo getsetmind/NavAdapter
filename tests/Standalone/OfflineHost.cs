@@ -73,7 +73,8 @@ internal sealed class OfflineHost
             return null;
         });
         var plugin = new Plugin(pi, framework, commands, Mock<IChatGui>((_,_) => null), log,
-            Mock<ICondition>((_,_) => Transition), Mock<IObjectTable>((_,_) => player));
+            Mock<ICondition>((_,_) => Transition), Mock<IObjectTable>((_,_) => player),
+            Mock<IClientState>((m,_) => m.Name == "get_TerritoryType" ? 11u : null));
         Tick();
         return plugin;
     }

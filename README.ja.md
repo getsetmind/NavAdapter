@@ -2,11 +2,17 @@
 
 [English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-vnavmesh 対応プラグインから Navex を使うための Dalamud プラグインです。
+vnavmesh 向けの経路計算と移動を、呼び出し元ごとに vnavmesh、Navex、MappingTheRealm（MTR）、NavReborn、Ariadne に振り分けます。
+
+## 5つのエンジンを比較する
+
+`/navadapter bench ui` で「比較」を開きます。目的地で「目的地を記録」を押し、出発点に戻って「地上」か「飛行」を選びます。経路だけを計算し、結果と CSV の保存先をチャットに表示します。各エンジンに同じ座標を渡し、失敗しても他のエンジンで代行しません。実際に移動するのは、経路比較の後で `/navadapter bench move navreborn` などを実行したときだけです。[計測方法と制約](docs/benchmark.md)
+
+`/navadapter navreborn` で既定の実行先を、`/navadapter set DalamudMCP ariadne` で個別の実行先を指定できます。vnavmesh を無効にして MTR と Navex を併用する場合は、MTR の互換機能を `/mtr vnavipc on` で有効にします。Ariadne も使う場合、互換機能が重複しないようにしてください。
 
 [Releases](https://github.com/getsetmind/NavAdapter/releases) · [IPC coverage](docs/compatibility.md) · [MIT](LICENSE) · [getsetmind plugins](https://github.com/getsetmind/DalamudPlugins)
 
-## インストール
+## Navex 単独モードのインストール
 
 ```text
 https://repo.adrift.jp/public/pluginmaster.json

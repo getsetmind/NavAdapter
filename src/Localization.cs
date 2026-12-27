@@ -31,7 +31,7 @@ internal sealed class Localization
         ["取得失敗"] = ("Unavailable", "获取失败"),
         ["Navex 地上"] = ("Navex ground", "Navex 地面"),
         ["Navex 飛行"] = ("Navex flight", "Navex 飞行"),
-        ["振り分けを開始できません。両方のプラグインを確認してください。"] = ("Routing unavailable. Check that both plugins are loaded.", "无法启用路由，请检查两个插件是否已加载。"),
+        ["振り分けを開始できません。実行先と互換機能の設定を確認してください。"] = ("Routing unavailable. Check the engine and compatibility settings.", "无法启用路由，请检查导航引擎和兼容设置。"),
         ["振り分け有効"] = ("Routing enabled", "路由已启用"),
         ["既定の vnavmesh を使用"] = ("Using vnavmesh by default", "默认使用 vnavmesh"),
         ["設定を保存できませんでした。"] = ("Could not save settings.", "无法保存设置。"),
@@ -92,18 +92,27 @@ internal sealed class Localization
         ["経路が不完全、または座標が無効"] = ("Incomplete path or invalid coordinates", "路径不完整或坐标无效"),
         ["Navex が移動を受理できませんでした"] = ("Navex rejected the move", "Navex 未接受移动请求"),
         ["移動前の通信エラー"] = ("IPC error before moving", "移动前通信失败"),
-        ["vnavmesh、Navex、NavAdapter は呼び出し元に指定できません。"] = ("vnavmesh, Navex and NavAdapter cannot be callers.", "不能将 vnavmesh、Navex 或 NavAdapter 设为调用方。"),
+        ["移動エンジンと NavAdapter は呼び出し元に指定できません。"] = ("Navigation engines and NavAdapter cannot be callers.", "不能将导航引擎或 NavAdapter 设为调用方。"),
+        ["比較"] = ("Compare", "对比"),
+        ["経路比較"] = ("Compare routes", "路线对比"),
+        ["目的地で位置を記録し、出発点に戻って地上か飛行を選びます。キャラクターは移動しません。"] = ("Mark the goal, return to the start and choose ground or flight. This only calculates paths.", "在目的地记录位置，返回起点后选择地面或飞行。仅计算路线，不会移动角色。"),
+        ["目的地を記録"] = ("Mark goal", "记录目的地"),
+        ["試行回数"] = ("Rounds", "测试轮数"),
+        ["次のエリアの準備時間"] = ("Time to readiness in the next zone", "下个区域的就绪时间"),
+        ["計測を停止"] = ("Stop benchmark", "停止测试"),
+        ["結果と CSV の保存先をチャットに表示します。"] = ("Chat shows results and the CSV location.", "结果和 CSV 保存位置会显示在聊天窗口中。"),
         ["表示言語を変更しました。"] = ("Display language updated.", "已更改显示语言。"),
     };
 
     public int Index { get; }
+    internal static readonly string[] Engines = ["vnavmesh", "Navex", "MTR", "NavReborn", "Ariadne"];
     public string[] Choices { get; }
     public string[] Modes { get; }
 
     public Localization(string? code)
     {
         Index = Math.Max(0, Array.IndexOf(Codes, code));
-        Choices = [Text("既定"), "vnavmesh", "Navex"];
+        Choices = [Text("既定"), .. Engines];
         Modes = [Text("自動"), Text("地上"), Text("飛行"), Text("Hybrid")];
     }
 

@@ -49,7 +49,7 @@ internal sealed partial class SimpleMove(IMoves nav, Action<Exception> warn, IMo
     };
 
     public bool Start(string? caller, bool prefer, Vector3 destination, bool fly, float range,
-        Func<bool> nativeBusy, Func<bool>? original, MoveOptions options = default)
+        Func<bool> nativeBusy, Func<bool>? original, MoveOptions options = default, bool benchmark = false)
     {
         bool Reject(string reason)
         {
@@ -84,7 +84,7 @@ internal sealed partial class SimpleMove(IMoves nav, Action<Exception> warn, IMo
             {
                 long epoch = nav.Epoch;
                 dispatched = true;
-                ulong id = nav.Start(destination, mode, range > 0 ? range : toleranceOverride ?? 0);
+                ulong id = nav.Start(destination, mode, range > 0 || benchmark ? range : toleranceOverride ?? 0);
                 if (id != 0)
                 {
                     ticket = new(caller, epoch, id, mode, options.Mount && mode != Travel.Ground);

@@ -6,7 +6,13 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Standalone/**/*.cs" />
+    <Compile Remove="Standalone/**/*.cs;MultiEngine/**/*.cs" />
+    <Compile Include="../src/Benchmark.cs" />
+    <Compile Include="../src/Mtr.cs" />
+    <Compile Include="../src/Direct.cs" />
+    <Compile Include="../src/MovementRouter.cs" />
+    <Compile Include="../src/Routing.cs" />
+
     <Compile Include="../src/Planner.cs" />
     <Compile Include="../src/Geometry.cs" />
     <Compile Include="../src/CallerUsage.cs" />
